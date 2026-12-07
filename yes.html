@@ -3,6 +3,25 @@
     <head>
         <link rel="stylesheet" href="./yes_style.css">
         
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          .pickup { box-sizing: border-box; width: min(100%, 430px); margin: 24px auto; padding: 18px 14px; border-radius: 22px; background: #fff5f7; color: #39242d; font-family: system-ui, sans-serif; }
+          .pickup h2 { margin: 0 0 18px; font-size: clamp(19px, 5vw, 25px); }
+          .pickup-wheels { display: grid; grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0,1fr)); gap: 4px; position: relative; }
+          .pickup-wheels label { display: block; font-size: 12px; font-weight: 650; color: #70535e; margin-bottom: 6px; }
+          .pickup-wheel { position: relative; height: 180px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior-y: contain; border-radius: 9px; background: linear-gradient(#fff5f7 0%,#fff5f7 37%,#f7dce5 37%,#f7dce5 63%,#fff5f7 63%); box-sizing: border-box; padding-block: 67.5px; }
+          .pickup-wheel::-webkit-scrollbar { display: none; }
+          .pickup-option { height: 45px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; cursor: pointer; font-size: clamp(13px, 3.7vw, 19px); white-space: nowrap; font-variant-numeric: tabular-nums; color: #8c717a; }
+          .pickup-option[aria-selected="true"] { color: #39242d; font-weight: 750; }
+          .pickup-wheel:focus-visible, .pickup-confirm:focus-visible { outline: 2px solid #92394e; outline-offset: 2px; }
+          .pickup-summary { font-size: 14px; min-height: 42px; margin: 12px 0; line-height: 1.5; }
+          .pickup-confirm { border: 0; background: #a83f60; color: #fff; width: 100%; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+          .pickup-confirm:disabled { opacity: .6; cursor: default; }
+          .pickup-note, .pickup-status { font-size: 13px; line-height: 1.5; margin: 10px 0 0; }
+          .pickup-status:empty { display: none; }
+          .gif_container img { max-width: 100%; height: auto; }
+          @media (prefers-reduced-motion: reduce) { .pickup-wheel { scroll-behavior: auto; } }
+        </style>
     </head> 
     <body>
         <div class="container">
@@ -13,6 +32,22 @@
                 <div class="gif_container">
                     <img src="yes.gif" alt="Cute animated illustration">
                 </div>
+                <section class="pickup" aria-labelledby="pickup-title">
+                    <h2 id="pickup-title">When should I pick you up? ❤️</h2>
+                    <form id="pickup-form">
+                        <div class="pickup-wheels">
+                            <div><label id="date-label">Date</label><div class="pickup-wheel" id="date-wheel" role="listbox" aria-labelledby="date-label" tabindex="0"></div></div>
+                            <div><label id="hour-label">Hour</label><div class="pickup-wheel" id="hour-wheel" role="listbox" aria-labelledby="hour-label" tabindex="0"></div></div>
+                            <div><label id="minute-label">Min</label><div class="pickup-wheel" id="minute-wheel" role="listbox" aria-labelledby="minute-label" tabindex="0"></div></div>
+                            <div><label id="period-label">AM/PM</label><div class="pickup-wheel" id="period-wheel" role="listbox" aria-labelledby="period-label" tabindex="0"></div></div>
+                        </div>
+                        <p class="pickup-summary" id="pickup-summary" aria-live="polite"></p>
+                        <button class="pickup-confirm" type="submit" id="pickup-confirm">It's a date! ❤️</button>
+                        <p class="pickup-note">Your chosen date and time will be sent to Rahul when you confirm.</p>
+                        <p class="pickup-status" id="pickup-status" role="status" aria-live="polite"></p>
+                    </form>
+                    <noscript>Please enable JavaScript to choose a pickup time.</noscript>
+                </section>
                 <div>
                     <footer>
                         <p><a href="https://www.instagram.com/_stfu._rahul/">@_stfu._rahul</a></p>
@@ -20,5 +55,91 @@
                 </div>
             </center>
         </div>
+        <script>
+          (() => {
+            // Set to the public Formspree form endpoint before publishing this feature.
+            const endpoint = "";
+            const rowHeight = 45;
+            const now = new Date();
+            const suggested = new Date(now.getTime() + 60 * 60 * 1000);
+            suggested.setMinutes(0,0,0);
+            if (suggested <= now) suggested.setHours(suggested.getHours()+1);
+            const today = new Date(now.getFullYear(),now.getMonth(),now.getDate());
+            const dates = Array.from({length:366}, (_,i) => new Date(today.getFullYear(),today.getMonth(),today.getDate()+i));
+            const pad = n => String(n).padStart(2,"0");
+            const dateString = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
+            const summary = document.getElementById("pickup-summary");
+            const status = document.getElementById("pickup-status");
+            const confirm = document.getElementById("pickup-confirm");
+            const wheels = [];
+            function makeWheel(id, values, format, initial) {
+              const el = document.getElementById(id);
+              const wheel = {el, values, index: Math.max(0,initial), options: []};
+              function select(i, move) {
+                i = Math.max(0, Math.min(values.length-1,i));
+                wheel.index = i;
+                wheel.options.forEach((o,n) => o.setAttribute("aria-selected", String(n===i)));
+                el.setAttribute("aria-activedescendant", id+"-"+i);
+                if(move) el.scrollTop = i*rowHeight;
+                if(wheels.length===4) update();
+              }
+              values.forEach((v,i) => {
+                const o = document.createElement("div");
+                o.className = "pickup-option";
+                o.id = id+"-"+i;
+                o.setAttribute("role","option");
+                o.textContent = format(v);
+                o.addEventListener("click",() => select(i,true));
+                el.appendChild(o);
+                wheel.options.push(o);
+              });
+              wheel.read = () => values[Math.max(0,Math.min(values.length-1,Math.round(el.scrollTop/rowHeight)))];
+              el.addEventListener("scroll",()=>select(Math.round(el.scrollTop/rowHeight),false),{passive:true});
+              el.addEventListener("keydown",e=>{
+                if(["ArrowUp","ArrowDown","Home","End"].includes(e.key)){
+                  e.preventDefault();
+                  select(e.key==="Home"?0:e.key==="End"?values.length-1:wheel.index+(e.key==="ArrowDown"?1:-1),true);
+                }
+              });
+              wheels.push(wheel);
+              select(wheel.index,true);
+              return wheel;
+            }
+            function selected() {
+              const d = wheels[0].read(), h = wheels[1].read(), m = wheels[2].read(), p = wheels[3].read();
+              return new Date(d.getFullYear(),d.getMonth(),d.getDate(),h%12+(p==="PM"?12:0),m);
+            }
+            function update() {
+              const value = selected();
+              summary.textContent = value.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"})+" at "+value.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})+" ("+timezone+")";
+            }
+            makeWheel("date-wheel",dates,d=>d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}),dates.findIndex(d=>dateString(d)===dateString(suggested)));
+            makeWheel("hour-wheel",Array.from({length:12},(_,i)=>i+1),pad,(suggested.getHours()%12||12)-1);
+            makeWheel("minute-wheel",Array.from({length:60},(_,i)=>i),pad,suggested.getMinutes());
+            makeWheel("period-wheel",["AM","PM"],v=>v,suggested.getHours()>=12?1:0);
+            update();
+            document.getElementById("pickup-form").addEventListener("submit",async e=>{
+              e.preventDefault();
+              const chosen=selected();
+              if(chosen<=new Date()){ status.textContent="Please choose a future date and time."; return; }
+              if(!/^https:\/\/formspree\.io\/f\/[a-zA-Z0-9]+$/.test(endpoint)){ status.textContent="Response storage is not connected yet. Nothing has been sent."; return; }
+              confirm.disabled=true;
+              status.textContent="Sending your chosen time…";
+              const data=new FormData();
+              data.append("pickup_date",dateString(chosen));
+              data.append("pickup_time",pad(chosen.getHours())+":"+pad(chosen.getMinutes()));
+              data.append("timezone",timezone);
+              data.append("pickup_iso",chosen.toISOString());
+              data.append("submitted_at",new Date().toISOString());
+              try{
+                const response=await fetch(endpoint,{method:"POST",body:data,headers:{"Accept":"application/json"}});
+                if(!response.ok)throw new Error("Submission failed");
+                status.textContent="It's a date! I'll see you then. ❤️";
+                wheels.forEach(w=>{w.el.style.pointerEvents="none";w.el.tabIndex=-1;});
+              }catch(err){ status.textContent="Couldn't save your response. Please try again."; confirm.disabled=false; }
+            });
+          })();
+        </script>
     </body> 
 </html>
